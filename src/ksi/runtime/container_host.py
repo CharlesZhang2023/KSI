@@ -421,6 +421,10 @@ def _build_runner_env(base_env: dict[str, str], timeout_sec: int) -> dict[str, s
         if host_val and host_val.strip():
             env.setdefault(parity_key, host_val.strip())
     # Provider endpoint overrides for OpenAI-/Anthropic-compatible gateways.
+    # Allow a separately tagged runner for protocol fixes without replacing the baseline.
+    image = os.environ.get("KSI_CONTAINER_IMAGE", "").strip()
+    if image:
+        env.setdefault("KSI_CONTAINER_IMAGE", image)
     # Host-only env does not otherwise reach the runner (``base_env`` starts
     # from provider-profile keys), so without this the host-side SDK calls
     # honor the gateway while container agents fall back to the official

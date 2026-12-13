@@ -21,6 +21,7 @@
 type Logger = (message: string) => void;
 
 const GATEWAY_STATE_ERROR_MARKERS = [
+  "of type 'function_call' was provided without its required 'reasoning' item",
   'encrypted content for item',
   'encrypted conversation context could not be validated',
   'conversation context is not compatible with the available resources',

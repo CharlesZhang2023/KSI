@@ -85,10 +85,12 @@ describe('GatewayFailoverModel', { skip: tsxSkip }, () => {
     const out = runFixture(`
       console.log(JSON.stringify([
         isGatewayStateError(new Error('400 The encrypted conversation context could not be validated.')),
+        isGatewayStateError(new Error("400 Item 'fc_example' of type 'function_call' was provided without its required 'reasoning' item: 'rs_example'.")),
+        isGatewayStateError(new Error("400 Missing output for function_call")),
         isGatewayStateError(new Error('400 invalid prompt')),
         stripGatewayState('plain string input'),
       ]));
     `);
-    assert.deepEqual(out, [true, false, 'plain string input']);
+    assert.deepEqual(out, [true, true, false, false, 'plain string input']);
   });
 });
