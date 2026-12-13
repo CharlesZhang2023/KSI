@@ -840,6 +840,21 @@ def _validate_runner_protocol(
         )
 
 
+def _complete_arc_trials(task: TaskSpec, trace: Any) -> bool:
+    """Require both valid synthetic grid/submit pairs for every public test input."""
+    from ..benchmarks.arc_session import _reconstruct_submissions_from_trace
+
+    n = len(_arc_payload_for_workspace(task)["test"])
+    if not n or not isinstance(trace, list):
+        return False
+    names = [c.get("tool_name") for c in trace if isinstance(c, dict) and str(c.get("tool_name")).startswith("arc_")]
+    pair = ["arc_set_output_grid", "arc_submit_trial"] * 2
+    if names != pair + (["arc_next_test_input"] + pair) * (n - 1):
+        return False
+    trials = _reconstruct_submissions_from_trace(trace)
+    return [i for i, grid in trials if grid is not None] == [i for i in range(n) for _ in range(2)]
+
+
 def _finalize_runner_result(
     parsed: dict[str, Any],
     *,
@@ -891,6 +906,21 @@ def _finalize_runner_result(
     if status_lower == "error":
         error_msg = str(meta.get("error") or "agent-runner returned status=error")
         source = str(metadata.get("task_source") or "")
+        # Opt in only for frozen ARC probes. Preserve the original runner status
+        # and exception. The ordinary blind pass@2 evaluator determines the score.
+        if (
+            source == "arc"
+            and os.getenv("KSI_SCORE_COMPLETE_ARC_TRIALS") == "1"
+            and error_msg.startswith(("400 The request could not be completed.", "Request timed out."))
+            and _complete_arc_trials(task, parsed.get("tool_trace"))
+        ):
+            meta["arc_recovered_trials"] = True
+            return RuntimeResult(
+                output=parsed["output"],
+                tool_trace=parsed["tool_trace"],
+                runtime_meta=meta,
+                token_usage=parsed["token_usage"],
+            )
         has_workspace_artifact = bool(
             str(meta.get("workspace_diff") or "").strip()
             or (isinstance(meta.get("workspace_solution_files"), dict) and bool(meta.get("workspace_solution_files")))
