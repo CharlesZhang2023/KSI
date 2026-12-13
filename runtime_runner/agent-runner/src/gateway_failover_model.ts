@@ -16,6 +16,8 @@
  * sent by value). Tool calls, tool outputs and messages are kept, so the
  * conversation is intact; only the model's hidden reasoning from earlier
  * turns is missing on that one turn. Requests that succeed are untouched.
+ * A generic gateway rejection has no evidence of invalid state. Retry the
+ * unchanged request with bounded backoff, including during state recovery.
  */
 
 type Logger = (message: string) => void;
@@ -58,15 +60,28 @@ export class GatewayFailoverModel implements ModelLike {
   ) {}
 
   async getResponse(request: any): Promise<any> {
-    try {
-      return await this.inner.getResponse(request);
-    } catch (err) {
-      if (!isGatewayStateError(err) || !Array.isArray(request?.input)) throw err;
-      this.recoveries += 1;
-      this.log(
-        `gateway state error; re-sending turn without replayed reasoning (recovery #${this.recoveries})`,
-      );
-      return this.inner.getResponse({ ...request, input: stripGatewayState(request.input) });
+    let current = request;
+    let stripped = false;
+    const delays = [2000, 6000, 18000];
+    for (;;) {
+      try {
+        return await this.inner.getResponse(current);
+      } catch (err) {
+        const message = String((err as any)?.message ?? '').trim();
+        if (message === '400 The request could not be completed.' && delays.length) {
+          const delay = delays.shift()!;
+          this.log(`generic gateway 400; retrying unchanged turn in ${delay} ms`);
+          await new Promise((resolve) => setTimeout(resolve, delay));
+          continue;
+        }
+        if (stripped || !isGatewayStateError(err) || !Array.isArray(current?.input)) throw err;
+        stripped = true;
+        this.recoveries += 1;
+        this.log(
+          `gateway state error; re-sending turn without replayed reasoning (recovery #${this.recoveries})`,
+        );
+        current = { ...current, input: stripGatewayState(current.input) };
+      }
     }
   }
 

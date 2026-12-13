@@ -1,7 +1,7 @@
 /**
  * GatewayFailoverModel (gateway_failover_model.ts): on a gateway-failover
  * 400 about encrypted reasoning state, re-send the same turn once without
- * replayed reasoning items and item ids; leave every other path untouched.
+ * replayed reasoning items and item ids; retry only the exact generic gateway rejection unchanged.
  */
 
 import { strict as assert } from 'node:assert';
@@ -79,6 +79,34 @@ describe('GatewayFailoverModel', { skip: tsxSkip }, () => {
       ]));
     `);
     assert.deepEqual(out, ['429 rate limit|1', '400 The conversation|2']);
+  });
+
+  it('bounds unchanged retries across a state recovery and propagates persistent errors', () => {
+    const result = runFixture(`
+      const generic = '400 The request could not be completed.';
+      const state = '400 The encrypted conversation context could not be validated.';
+      globalThis.setTimeout = (fn, ms) => { waits.push(ms); fn(); };
+      const waits = [];
+      async function run(errors) {
+        const calls = [];
+        const model = new GatewayFailoverModel({ async getResponse(req) {
+          calls.push(req);
+          if (errors.length) throw new Error(errors.shift());
+          return 'ok';
+        }});
+        let outcome;
+        try { outcome = await model.getResponse({input: ${INPUT}}); }
+        catch (e) { outcome = e.message; }
+        return [outcome, calls.map(c => calls.indexOf(c)), model.recoveries];
+      }
+      console.log(JSON.stringify([await run([generic, state, generic]),
+        await run([generic, generic, generic, generic]), waits]));
+    `);
+    assert.deepEqual(result, [
+      ['ok', [0, 0, 2, 2], 1],
+      ['400 The request could not be completed.', [0, 0, 0, 0], 0],
+      [2000, 6000, 2000, 6000, 18000],
+    ]);
   });
 
   it('classifies only the gateway state messages', () => {
