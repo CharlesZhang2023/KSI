@@ -109,6 +109,29 @@ describe('GatewayFailoverModel', { skip: tsxSkip }, () => {
     ]);
   });
 
+  it('replays an oversized item id by value, preserving both sides of the tool exchange', () => {
+    const out = runFixture(`
+      const msg = "400 Invalid 'input[4].id': string too long. Expected a string with maximum length 64, but got a string with length 424 instead.";
+      const input = ${INPUT};
+      input[2].id = 'x'.repeat(424);
+      let calls = 0;
+      const model = new GatewayFailoverModel({async getResponse(req) {
+        if (++calls === 1) throw new Error(msg);
+        return req.input;
+      }});
+      const after = await model.getResponse({input});
+      console.log(JSON.stringify([calls, after, input[2].id.length,
+        isGatewayStateError(msg.replace('.id', '.call_id')),
+        isGatewayStateError(msg.replace('.id', '.arguments')),
+        isGatewayStateError("400 Item 'msg_x' of type 'message' was provided without its required 'reasoning' item: 'rs_x'.")]));
+    `);
+    assert.deepEqual(out, [2, [
+      { role: 'user', content: 'solve' },
+      { type: 'function_call', callId: 'c1', name: 'add', arguments: '{}' },
+      { type: 'function_call_result', callId: 'c1', output: '3' },
+    ], 424, false, false, true]);
+  });
+
   it('classifies only the gateway state messages', () => {
     const out = runFixture(`
       console.log(JSON.stringify([

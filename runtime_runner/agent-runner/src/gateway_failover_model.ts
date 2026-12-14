@@ -24,6 +24,7 @@ type Logger = (message: string) => void;
 
 const GATEWAY_STATE_ERROR_MARKERS = [
   "of type 'function_call' was provided without its required 'reasoning' item",
+  "of type 'message' was provided without its required 'reasoning' item",
   'encrypted content for item',
   'encrypted conversation context could not be validated',
   'conversation context is not compatible with the available resources',
@@ -31,6 +32,11 @@ const GATEWAY_STATE_ERROR_MARKERS = [
 
 export function isGatewayStateError(err: unknown): boolean {
   const text = String((err as any)?.message ?? err ?? '').toLowerCase();
+  // Some relays return 424-character item ids, then route the next
+  // turn to a server accepting only 64. Never shorten a tool call_id.
+  if (/^400 invalid 'input\[\d+\]\.id': string too long\. expected a string with maximum length 64\b/.test(text)) {
+    return true;
+  }
   return GATEWAY_STATE_ERROR_MARKERS.some((marker) => text.includes(marker));
 }
 
