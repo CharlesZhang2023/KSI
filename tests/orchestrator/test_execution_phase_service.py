@@ -250,3 +250,26 @@ def test_eval_one_attempt_task_trace_auth_failure_is_fatal():
 
     with pytest.raises(AuthenticationFailure, match="invalid token"):
         service._eval_one_attempt(agent, task, run_result, None, 1, {"t1": task})
+
+
+@pytest.mark.parametrize("reported,expected", [(None, "arc"), ("", "arc"), ("custom", "custom")])
+def test_attempt_source_reaches_digest_before_early_persist(monkeypatch, reported, expected):
+    from ksi.orchestrator import execution_phase
+
+    orch = _make_orch()
+    orch.evaluator.evaluate.return_value = {"native_score": 0.0}
+    service = EngineExecutionPhaseService(orch)
+    task = TaskSpec(id="t1", repo="r", prompt="solve", metadata={"task_source": "arc"})
+    meta = {} if reported is None else {"task_source": reported}
+    result = RuntimeResult(output="done", tool_trace=[{"tool_name": "shell"}], runtime_meta=meta)
+    written = []
+    monkeypatch.setattr(execution_phase, "attempt_trace_digest", lambda a: a["task_source"])
+    monkeypatch.setattr(
+        service,
+        "_persist_attempt_side_effects",
+        lambda **kw: written.append(execution_phase.trace_digest_for(kw["trace"])),
+    )
+    trace, *_ = service._eval_one_attempt(AgentState(id="a", workstream="w"), task, result, None, 1, {"t1": task})
+    assert written == [expected]
+    assert trace.runtime_meta["task_source"] == expected
+    assert meta.get("task_source") == reported

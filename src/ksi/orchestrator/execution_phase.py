@@ -819,6 +819,11 @@ class EngineExecutionPhaseService:
                 task_id=task_id,
                 status="failed",
             )
+        # Container adapters need not echo the task source. Both the eager
+        # digest and the final write read it from the trace, as does replay.
+        source = str((task.metadata or {}).get("task_source") or "").strip().lower()
+        if source and not str((trace.runtime_meta or {}).get("task_source") or "").strip():
+            trace.runtime_meta = {**(trace.runtime_meta or {}), "task_source": source}
         # Persist the three eager attempt side-effects (early KnowledgeStore
         # attempt, early task trace, raw transcript) and stamp the two
         # ``runtime_meta`` flags read later by ``_execute_default``'s
