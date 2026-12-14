@@ -649,9 +649,9 @@ def _forum_container_prefix(
     cross-task forum containers.  The value has no trailing ``*`` -- callers
     pass it straight to substring matching.
     """
-    from ..layout import sanitize_key as _sanitize_key
+    from ..layout import experiment_scope
 
-    experiment_part = _sanitize_key(experiment_name or "default", fallback="default", max_len=24)
+    experiment_part = experiment_scope(experiment_name)
     js_safe_exp = re.sub(r"[^a-zA-Z0-9-]", "-", experiment_part)
     phase_tag = "cross-task-forum" if phase == "cross_task" else "forum"
     # ``task_workspace_key`` renders ``task__<exp>__<sanitized_task_id>__<digest>``;

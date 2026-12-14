@@ -868,6 +868,22 @@ class TestContainerNamePrefix:
         segment = prefix[len("ksi-runtime-task--") : -len("--")]
         assert len(segment) <= 24
 
+    def test_long_sibling_names_share_neither_cleanup_nor_forum_prefixes(self):
+        import re
+
+        from ksi.layout import task_workspace_key
+        from ksi.orchestrator.forum_runtime import _forum_container_prefix
+
+        names = ["arc2_luna_swarm_seed1_e3-" + arm for arm in ("h0", "i06")]
+        prefixes = [_runtime_container_name_prefix(n) for n in names]
+        for i, name in enumerate(names):
+            key = task_workspace_key("__forum__g2_r0_agent-1", name)
+            container = "ksi-runtime-" + re.sub(r"[^a-zA-Z0-9-]", "-", key) + "-1000"
+            assert container.startswith(prefixes[i])
+            assert prefixes[1 - i] not in container
+            forum = _forum_container_prefix(experiment_name=name, generation=2, phase="per_task")
+            assert container.startswith(forum)
+
     def test_special_characters_replaced(self):
         # sanitize_key converts non-[A-Za-z0-9._-] to '_', then JS replace
         # converts '_' and '.' to '-'. Slashes and spaces all collapse to '-'.

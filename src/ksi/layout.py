@@ -20,11 +20,20 @@ def sanitize_key(raw: str, *, fallback: str = "task", max_len: int | None = None
     return value
 
 
+def experiment_scope(experiment_name: str) -> str:
+    """Keep long names distinct even in the 24-character cleanup prefix."""
+    key = sanitize_key(experiment_name, fallback="default")
+    if len(key) <= 24:
+        return key
+    suffix = hashlib.sha256(experiment_name.encode("utf-8")).hexdigest()[:12]
+    return f"{key[:11].rstrip('._-')}-{suffix}"
+
+
 def scoped_task_label(experiment_name: str, task_id: str) -> str:
     # Keep task-scoped workspace keys within the runtime validator's 128-char cap.
     # The digest preserves determinism and uniqueness even after truncation.
     task_part = sanitize_key(task_id, fallback="task", max_len=80)
-    experiment_part = sanitize_key(experiment_name, fallback="default", max_len=24)
+    experiment_part = experiment_scope(experiment_name)
     raw_task_id = task_id or "task"
     raw_experiment = experiment_name or "default"
     digest = hashlib.sha1(f"{raw_experiment}::{raw_task_id}".encode("utf-8")).hexdigest()[:10]

@@ -674,8 +674,10 @@ export function ensureEgressInfra():
   const names = egressResourceNames();
   const allowlist = deriveEgressAllowlist();
   try {
-    acquireEgressLease();
     _egressInfra = withEgressLeaseLock(() => {
+      // Serialize publication with teardown's count of live leases. Keep
+      // the parent of .lock stable while other runners wait to mkdir it.
+      acquireEgressLease();
       // Reap orphaned networks left by killed runs before creating or joining
       // the shared campaign infra. Then, under the lock, either reuse an
       // already-ready proxy or replace a broken partial setup for this run id.
@@ -720,7 +722,6 @@ export function ensureEgressInfra():
         releaseEgressLease();
         if (activeEgressLeaseCount() === 0) {
           removeEgressResources(names);
-          rmRf(egressLeaseRoot());
         }
       });
     } catch (cleanupErr) {
@@ -749,7 +750,6 @@ function teardownEgressInfra(): void {
         return;
       }
       removeEgressResources(names);
-      rmRf(egressLeaseRoot());
     });
   } catch (err) {
     logger.warn({ err: String(err) }, 'Failed to tear down egress infra lease cleanly');

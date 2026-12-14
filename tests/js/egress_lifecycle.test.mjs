@@ -229,7 +229,10 @@ describe('container_args egress lifecycle', () => {
       assert.equal(out.held, 2);
       assert.equal(out.afterRelease, 1);
       assert.equal(out.afterSiblingRemoved, 0);
-      assert.equal(out.afterBogusIdentity, 0);
+      // Without Linux procfs, identity is unavailable. The runtime
+      // conservatively treats a live PID as an active lease.
+      const hasIdentity = fs.existsSync('/proc/self/stat') && fs.existsSync('/proc/sys/kernel/random/boot_id');
+      assert.equal(out.afterBogusIdentity, hasIdentity ? 0 : 1);
     } finally {
       fs.rmSync(leaseRoot, { recursive: true, force: true });
     }
@@ -268,6 +271,11 @@ describe('container_args egress lifecycle', () => {
     assert.match(teardownBody, /releaseEgressLease\(\)/);
     assert.match(teardownBody, /activeEgressLeaseCount\(\) > 0/);
     assert.match(teardownBody, /removeEgressResources\(names\)/);
+  });
+  it('does not delete a sibling lock root while a new runner is waiting for .lock', () => {
+    assert.equal(args.includes('rmRf(egressLeaseRoot())'), false);
+    const ensure = args.slice(args.indexOf('export function ensureEgressInfra()'));
+    assert.ok(ensure.indexOf('withEgressLeaseLock(() => {') < ensure.indexOf('acquireEgressLease();'));
   });
   it('fails closed by asserting the internal network is truly --internal', () => {
     assert.match(args, /network/);

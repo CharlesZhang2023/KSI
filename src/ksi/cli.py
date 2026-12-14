@@ -60,8 +60,8 @@ from .layout import (
     default_swebench_repo_cache_dir,
     derive_legacy_sibling,
     derive_runtime_sibling,
+    experiment_scope,
     legacy_flat_knowledge_db_path,
-    sanitize_key,
 )
 from .logging_config import configure_logging
 from .models import GenerationConfig, TaskSpec
@@ -1516,7 +1516,7 @@ def _runtime_container_name_prefix(experiment_name: str) -> str:
     so the shared per-experiment prefix is:
         ksi-runtime-task--{js_safe_experiment_part}--
     """
-    experiment_part = sanitize_key(experiment_name, fallback="default", max_len=24)
+    experiment_part = experiment_scope(experiment_name)
     js_safe_exp = re.sub(r"[^a-zA-Z0-9-]", "-", experiment_part)
     return f"ksi-runtime-task--{js_safe_exp}--"
 
