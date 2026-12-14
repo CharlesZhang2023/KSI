@@ -68,12 +68,30 @@ export class GatewayFailoverModel implements ModelLike {
   async getResponse(request: any): Promise<any> {
     let current = request;
     let stripped = false;
+    let statusRetried = false;
     const delays = [2000, 6000, 18000];
     for (;;) {
       try {
         return await this.inner.getResponse(current);
       } catch (err) {
         const message = String((err as any)?.message ?? '').trim();
+        // A relay may accept a tool response with 'status', yet reject
+        // that optional field when the SDK replays it on the next turn.
+        // Preserve the complete tool exchange, including ids and reasoning.
+        if (!statusRetried && /^400 Unknown parameter: 'input\[\d+\]\.status'\./i.test(message)
+          && Array.isArray(current?.input)) {
+          const input = current.input.map((item: any) => {
+            if (!item || typeof item !== 'object' || !('status' in item)) return item;
+            const { status: _status, ...copy } = item;
+            return copy;
+          });
+          if (input.every((item: any, i: number) => item === current.input[i])) throw err;
+          statusRetried = true;
+          this.recoveries += 1;
+          this.log(`gateway rejected replay status; retrying without item status (recovery #${this.recoveries})`);
+          current = { ...current, input };
+          continue;
+        }
         if (message === '400 The request could not be completed.' && delays.length) {
           const delay = delays.shift()!;
           this.log(`generic gateway 400; retrying unchanged turn in ${delay} ms`);

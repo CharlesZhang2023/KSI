@@ -132,6 +132,36 @@ describe('GatewayFailoverModel', { skip: tsxSkip }, () => {
     ], 424, false, false, true]);
   });
 
+  it('drops only rejected input status metadata once, without rewriting tool output or ids', () => {
+    const out = runFixture(`
+      const input = ${INPUT};
+      input[2].status = 'completed';
+      input[3].status = 'completed';
+      input[3].output = JSON.stringify({status: 'must survive'});
+      const msg = "400 Unknown parameter: 'input[1].status'. (request id: test)";
+      const run = async (err, n, items=input) => {
+        const calls = [];
+        const model = new GatewayFailoverModel({async getResponse(req) {
+          calls.push(req.input);
+          if (calls.length <= n) throw new Error(err);
+          return 'ok';
+        }});
+        let outcome;
+        try { outcome = await model.getResponse({input:items}); }
+        catch { outcome = 'failed'; }
+        return [outcome,calls.length,calls[1],model.recoveries];
+      };
+      console.log(JSON.stringify([input,await run(msg,1),await run(msg,2),
+        await run(msg.replace('.status', '.call_id'),1),await run(msg,1,${INPUT})]));
+    `);
+    const [before, success, persistent, unrelated, absent] = out;
+    assert.equal(before[2].status, 'completed');
+    assert.deepEqual(success, ['ok', 2, before.map(({status, ...rest}) => rest), 1]);
+    assert.deepEqual(persistent.slice(0, 2), ['failed', 2]);
+    assert.deepEqual(unrelated.slice(0, 2), ['failed', 1]);
+    assert.deepEqual(absent.slice(0, 2), ['failed', 1]);
+  });
+
   it('classifies only the gateway state messages', () => {
     const out = runFixture(`
       console.log(JSON.stringify([
