@@ -20,7 +20,7 @@ function normalizeKeyPart(
   fallback: string,
   maxLen: number,
 ): string {
-  const cleaned = (value || fallback).replace(/[^a-zA-Z0-9._-]/g, '_').replace(/^[._-]+|[._-]+$/g, '');
+  const cleaned = (value || fallback).replace(/[^a-zA-Z0-9._-]/gu, '_').replace(/^[._-]+|[._-]+$/g, '');
   const bounded = (cleaned || fallback).slice(0, maxLen).replace(/[._-]+$/g, '');
   return bounded || fallback;
 }
@@ -30,7 +30,12 @@ export function safeTaskDir(taskId: string): string {
 }
 
 export function safeExperimentDir(experimentName: string): string {
-  return normalizeKeyPart(experimentName, 'default', 24);
+  // Keep this in sync with ksi.layout.experiment_scope. Docker cleanup and
+  // forum exit handling must match the actual (not a simulated) workspace.
+  const key = normalizeKeyPart(experimentName, 'default', Number.MAX_SAFE_INTEGER);
+  if (key.length <= 24) return key;
+  const suffix = crypto.createHash('sha256').update(experimentName).digest('hex').slice(0, 12);
+  return key.slice(0, 11).replace(/[._-]+$/g, '') + '-' + suffix;
 }
 
 export function toWorkspaceKey(

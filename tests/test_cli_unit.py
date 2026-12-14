@@ -889,6 +889,32 @@ class TestContainerNamePrefix:
         # converts '_' and '.' to '-'. Slashes and spaces all collapse to '-'.
         assert _runtime_container_name_prefix("arc 5a/5g:10t") == "ksi-runtime-task--arc-5a-5g-10t--"
 
+    def test_real_ts_keys_fit_python_cleanup(self):
+        """The live worker uses TS, so a Python-only mirror cannot detect drift."""
+        import json
+        import re
+        import subprocess
+
+        from ksi.layout import PROJECT_ROOT
+
+        runner = PROJECT_ROOT / "runtime_runner"
+        tsx = runner / "node_modules/.bin/tsx"
+        if not tsx.is_file():
+            pytest.skip("requires runtime_runner npm ci")
+        names = ["arc2_luna_swarm_seed1_e3-" + arm for arm in ("h0", "i06")]
+        names += ["short_run", "arc 5a/5g:10t", "x" * 24, "x" * 25, "arc_任务_run"]
+        script = (
+            "import {toWorkspaceKey} from './src/workspace.ts';"
+            f"const names={json.dumps(names)};"
+            "console.log(JSON.stringify(names.map(experiment_name => "
+            "toWorkspaceKey({experiment_name, task:{id:'__forum__g1_r0'}}, 'task'))));"
+        )
+        keys = json.loads(subprocess.check_output([tsx, "--eval", script], cwd=runner, text=True))
+        assert len(keys) == len(names)
+        for name, key in zip(names, keys, strict=True):
+            docker = "ksi-runtime-" + re.sub(r"[^a-zA-Z0-9-]", "-", key) + "-1234"
+            assert docker.startswith(_runtime_container_name_prefix(name))
+
 
 class TestContainerPrefixAutoSuffixDesync:
     """Regression guard for the auto-suffix desync bug.

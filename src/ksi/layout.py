@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import hashlib
+import re
 from pathlib import Path
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
@@ -22,7 +23,9 @@ def sanitize_key(raw: str, *, fallback: str = "task", max_len: int | None = None
 
 def experiment_scope(experiment_name: str) -> str:
     """Keep long names distinct even in the 24-character cleanup prefix."""
-    key = sanitize_key(experiment_name, fallback="default")
+    # Match the runner's ASCII workspace alphabet before trimming and
+    # hashing. str.isalnum also accepts non-ASCII letters.
+    key = re.sub(r"[^a-zA-Z0-9._-]", "_", experiment_name or "").strip("._-") or "default"
     if len(key) <= 24:
         return key
     suffix = hashlib.sha256(experiment_name.encode("utf-8")).hexdigest()[:12]
